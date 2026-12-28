@@ -30,7 +30,9 @@ API. Single Go module `github.com/j0hax/mz`, Go 1.27 language level.
   `infoTable`) are package-level vars shared across files: `app.go` (wiring),
   `setup.go` (layout), `keybinds.go`, `listeners.go` (selection callbacks),
   `helpers.go` (network loads).
-- `app/statusbar/` — custom tview primitive with its own mutex/channel.
+- `app/statusbar/` — custom tview primitive with its own mutex/channel. Load
+  errors are shown via `ShowError` (no modal); an epoch counter discards
+  updates from superseded animations so they cannot overwrite newer state.
 - `config/` — TOML save-state (only the last-viewed canteen).
 - Background goroutines load data via the shared `client` (v2 service API of
   `github.com/j0hax/go-openmensa/v2`): `client.Canteens.Iterate` streams the

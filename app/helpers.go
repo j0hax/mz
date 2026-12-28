@@ -35,7 +35,7 @@ func loadCanteens(app *tview.Application, list *tview.List, selected string) {
 	listed := true
 	for canteen, err := range client.Canteens.Iterate(ctx) {
 		if err != nil {
-			errs <- err
+			statusBar.ShowError(err.Error())
 			listed = false
 			break
 		}
@@ -164,7 +164,7 @@ func mealLoader(app *tview.Application, kick <-chan struct{}) {
 		// Forward errors but keep loading:
 		// dying here would silently kill all further selections.
 		if err != nil {
-			errs <- err
+			statusBar.ShowError(fmt.Sprintf("%s: %v", canteen.Name, err))
 		}
 
 		// Publish on the application's goroutine: the shared state
@@ -195,37 +195,5 @@ func mealLoader(app *tview.Application, kick <-chan struct{}) {
 		// Every published selection ends with DoneLoading,
 		// whatever the outcome of the load.
 		statusBar.DoneLoading()
-	}
-}
-
-// errWatcher waits for an error on ec.
-// These errors can be dismissed "ignored," so they should not be used in situations
-// where the program can not continue.
-func errWatcher(app *tview.Application, pages *tview.Pages, ec <-chan error) {
-	// Create an error modal
-	modal := tview.NewModal()
-	modal.SetBackgroundColor(tcell.ColorDarkRed)
-	modal.AddButtons([]string{"Dismiss", "Quit"})
-	modal.SetDoneFunc(func(buttonIndex int, buttonLabel string) {
-		if buttonLabel == "Dismiss" {
-			pages.HidePage("error")
-		} else if buttonLabel == "Quit" {
-			app.Stop()
-		}
-	})
-
-	// Add the error modal to our pages, but don't show it
-	app.QueueUpdateDraw(func() {
-		pages.AddPage("error", modal, false, false)
-	})
-
-	// Wait for errors
-	for e := range ec {
-		message := fmt.Sprintf("Error:\n%s", e)
-		app.QueueUpdateDraw(func() {
-			modal.SetText(message)
-			pages.ShowPage("error")
-			app.SetFocus(modal)
-		})
 	}
 }
