@@ -22,7 +22,8 @@ var cfg = config.LoadConfig()
 
 func customUsage() {
 	out := flag.CommandLine.Output()
-	fmt.Fprintf(out, "Usage: %s [OPTIONS] [CANTEEN NAME]\n", os.Args[0])
+	// Nothing to do if the usage text cannot be written.
+	_, _ = fmt.Fprintf(out, "Usage: %s [OPTIONS] [CANTEEN NAME]\n", os.Args[0])
 	flag.PrintDefaults()
 }
 
@@ -57,7 +58,7 @@ func main() {
 
 	if *vflag {
 		out := flag.CommandLine.Output()
-		fmt.Fprintf(out, "%s\n", versionString())
+		_, _ = fmt.Fprintf(out, "%s\n", versionString())
 		os.Exit(0)
 	}
 
@@ -66,8 +67,13 @@ func main() {
 		cfg.Last.Name = flag.Arg(0)
 	}
 
-	// Write the config to disk at the end
-	defer cfg.Save()
+	// Write the config to disk at the end, telling the user when the
+	// saved state is lost.
+	defer func() {
+		if err := cfg.Save(); err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "mz: could not save config: %v\n", err)
+		}
+	}()
 
 	app.StartApp(cfg, version)
 }

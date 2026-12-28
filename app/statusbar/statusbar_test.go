@@ -4,8 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gdamore/tcell/v2"
-	"github.com/rivo/tview"
+	"github.com/j0hax/mz/internal/tuitest"
 )
 
 // newTestStatusBar returns a StatusBar whose application
@@ -13,18 +12,7 @@ import (
 func newTestStatusBar(t *testing.T) *StatusBar {
 	t.Helper()
 
-	screen := tcell.NewSimulationScreen("")
-	if err := screen.Init(); err != nil {
-		t.Fatal(err)
-	}
-
-	app := tview.NewApplication()
-	app.SetScreen(screen)
-
-	go func() {
-		_ = app.Run()
-	}()
-	t.Cleanup(app.Stop)
+	app := tuitest.NewApp(t)
 
 	return NewStatusBar(app)
 }
