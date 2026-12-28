@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gdamore/tcell/v2"
 	"github.com/j0hax/go-openmensa/v2"
 	"github.com/j0hax/mz/app/statusbar"
 	"github.com/j0hax/mz/config"
+	"github.com/j0hax/mz/internal/tuitest"
 	"github.com/rivo/tview"
 )
 
@@ -25,18 +25,7 @@ func setupLoaderTest(t *testing.T, handler http.HandlerFunc) *tview.Application 
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
-	screen := tcell.NewSimulationScreen("")
-	if err := screen.Init(); err != nil {
-		t.Fatal(err)
-	}
-
-	app := tview.NewApplication()
-	app.SetScreen(screen)
-
-	go func() {
-		_ = app.Run()
-	}()
-	t.Cleanup(app.Stop)
+	app := tuitest.NewApp(t)
 
 	client = openmensa.NewClient(
 		openmensa.WithEndpoint(srv.URL),
@@ -96,7 +85,7 @@ func eventually(t *testing.T, cond func() bool, msg string) {
 // writeJSON answers with a JSON body; the client verifies the content type.
 func writeJSON(w http.ResponseWriter, body []byte) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Write(body)
+	_, _ = w.Write(body)
 }
 
 // dayJSON and mealJSON describe one open day and one meal served on it.
@@ -115,6 +104,25 @@ func mealJSON() []byte {
 	return b
 }
 
+// mockAPI answers requests for two canteens. Canteen 1's days request
+// is handled by serveDays1; canteen 2 serves an open day with a meal,
+// the way the tests' "working" canteen looks to the client.
+func mockAPI(serveDays1 http.HandlerFunc, today string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		switch {
+		case strings.HasSuffix(path, "/days") && strings.Contains(path, "/canteens/1/"):
+			serveDays1(w, r)
+		case strings.HasSuffix(path, "/days") && strings.Contains(path, "/canteens/2/"):
+			writeJSON(w, dayJSON(today))
+		case strings.HasSuffix(path, "/meals") && strings.Contains(path, "/canteens/2/"):
+			writeJSON(w, mealJSON())
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}
+}
+
 // TestMealLoaderSupersedesSelection covers rapid selections: while the
 // first canteen is still loading, a second one is selected. The second
 // must interrupt the first fetch and be the one that gets published;
@@ -126,20 +134,10 @@ func TestMealLoaderSupersedesSelection(t *testing.T) {
 	// the handler then hangs until the request is canceled.
 	entered := make(chan struct{}, 1)
 
-	app := setupLoaderTest(t, func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-		switch {
-		case strings.HasSuffix(path, "/days") && strings.Contains(path, "/canteens/1/"):
-			entered <- struct{}{}
-			<-r.Context().Done()
-		case strings.HasSuffix(path, "/days") && strings.Contains(path, "/canteens/2/"):
-			writeJSON(w, dayJSON(today))
-		case strings.HasSuffix(path, "/meals") && strings.Contains(path, "/canteens/2/"):
-			writeJSON(w, mealJSON())
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	})
+	app := setupLoaderTest(t, mockAPI(func(w http.ResponseWriter, r *http.Request) {
+		entered <- struct{}{}
+		<-r.Context().Done()
+	}, today))
 
 	canteens = []openmensa.Canteen{
 		{ID: 1, Name: "Alte Mensa"},
@@ -184,19 +182,9 @@ func TestMealLoaderSupersedesSelection(t *testing.T) {
 func TestMealLoaderReportsErrorAndSurvives(t *testing.T) {
 	today := time.Now().Format(openmensa.DateLayout)
 
-	app := setupLoaderTest(t, func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-		switch {
-		case strings.HasSuffix(path, "/days") && strings.Contains(path, "/canteens/1/"):
-			w.WriteHeader(http.StatusInternalServerError)
-		case strings.HasSuffix(path, "/days") && strings.Contains(path, "/canteens/2/"):
-			writeJSON(w, dayJSON(today))
-		case strings.HasSuffix(path, "/meals") && strings.Contains(path, "/canteens/2/"):
-			writeJSON(w, mealJSON())
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	})
+	app := setupLoaderTest(t, mockAPI(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}, today))
 
 	canteens = []openmensa.Canteen{
 		{ID: 1, Name: "Kaputte Mensa"},
