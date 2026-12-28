@@ -47,6 +47,7 @@ func loadCanteens(app *tview.Application, list *tview.List, selected string) {
 
 		app.QueueUpdate(func() {
 			list.AddItem(canteen.Name, canteen.Address, 0, nil)
+			canteens = append(canteens, canteen)
 		})
 		added++
 	}
@@ -97,43 +98,68 @@ func colorize(cell *tview.TableCell) {
 	// Todo: find more nice things to colorize
 }
 
-// fetchMensa resolves the canteen by name and fetches its upcoming menus.
+// fetchMeals fetches the upcoming menus of a canteen, one day at a time.
 //
-// On error the canteen and the menus fetched so far are returned as well,
-// so the caller can still render them. A missing canteen is not an error:
-// it yields an empty result without an error.
-func fetchMensa(ctx context.Context, name string) (*openmensa.Canteen, []openmensa.Menu, error) {
-	canteens, err := client.Canteens.Search(ctx, name)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	if len(canteens) < 1 {
-		return nil, nil, nil
-	}
-
-	mensa := canteens[0]
-
-	// Fetch the upcoming Speisepläne, one day at a time
+// On error the menus fetched so far are returned as well,
+// so the caller can still render them.
+func fetchMeals(ctx context.Context, canteen openmensa.Canteen) ([]openmensa.Menu, error) {
 	var menus []openmensa.Menu
-	for menu, err := range client.Meals.Upcoming(ctx, mensa.ID) {
+
+	for menu, err := range client.Meals.Upcoming(ctx, canteen.ID) {
 		if err != nil {
-			return &mensa, menus, err
+			return menus, err
 		}
 		menus = append(menus, menu)
 	}
 
-	return &mensa, menus, nil
+	return menus, nil
 }
 
-// This is the function that loads mensa information asynchonously
-func mealLoader(app *tview.Application, mensaName <-chan string) {
-	for m := range mensaName {
-		// Bound each selection so the status bar
+// mealLoader loads the menus of the selected canteen. Every new
+// selection sends a kick; while a load is running, a newer selection
+// supersedes it: the loader cancels the fetch in flight and picks up
+// the latest canteen, so rapid selections coalesce instead of piling up.
+func mealLoader(app *tview.Application, kick <-chan struct{}) {
+	for range kick {
+		mensaSelMux.Lock()
+		canteen, pending := mensaSel, mensaSelSet
+		mensaSelSet = false
+		mensaSelMux.Unlock()
+
+		if !pending {
+			// Stale kick: the selection was superseded or already handled.
+			continue
+		}
+
+		// Bound the selection so the status bar
 		// cannot spin forever on a hung connection.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		mensa, menus, err := fetchMensa(ctx, m)
+
+		// Register the cancel before starting the animation, so a
+		// selection made while the status bar updates can still
+		// interrupt this load: a newer selection cancels it instead
+		// of waiting for it to finish.
+		loadCancelMux.Lock()
+		loadCancel = cancel
+		loadCancelMux.Unlock()
+
+		statusBar.StartLoading(canteen.Name)
+
+		menus, err := fetchMeals(ctx, canteen)
 		cancel()
+
+		loadCancelMux.Lock()
+		loadCancel = nil
+		loadCancelMux.Unlock()
+
+		// A newer selection arrived during the fetch: discard the
+		// result and its error; the next kick loads the newer canteen.
+		mensaSelMux.Lock()
+		superseded := mensaSelSet
+		mensaSelMux.Unlock()
+		if superseded {
+			continue
+		}
 
 		// Forward errors but keep loading:
 		// dying here would silently kill all further selections.
@@ -141,11 +167,13 @@ func mealLoader(app *tview.Application, mensaName <-chan string) {
 			errs <- err
 		}
 
-		// Keep the stored menus in sync with the calendar,
-		// even when loading failed halfway through.
-		availMenus = menus
+		// Publish on the application's goroutine: the shared state
+		// must only be touched there.
+		app.QueueUpdate(func() {
+			// Keep the stored menus in sync with the calendar,
+			// even when loading failed halfway through.
+			availMenus = menus
 
-		if mensa != nil {
 			today := time.Now().Truncate(24 * time.Hour)
 			for _, menu := range menus {
 				date := menu.Day.Date.Time
@@ -156,17 +184,15 @@ func mealLoader(app *tview.Application, mensaName <-chan string) {
 					desc = date.Format("Monday, January 2")
 				}
 
-				app.QueueUpdate(func() {
-					calendar.AddItem(desc, "", 0, nil)
-				})
+				calendar.AddItem(desc, "", 0, nil)
 			}
 
 			if len(menus) > 0 {
-				cfg.Last.Name = mensa.Name
+				cfg.Last.Name = canteen.Name
 			}
-		}
+		})
 
-		// Every selection ends with DoneLoading,
+		// Every published selection ends with DoneLoading,
 		// whatever the outcome of the load.
 		statusBar.DoneLoading()
 	}

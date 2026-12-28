@@ -6,7 +6,9 @@ API. Single Go module `github.com/j0hax/mz`, Go 1.27 language level.
 ## Commands
 
 - CI runs on push/PR to `main`: `go build -v ./...` then `go test -v ./...`
-- There are currently no test files; `go test` passes trivially.
+- Tests: `app/loader_test.go` (meal loading against a mocked API server) and
+  `app/statusbar/` (animation lifecycle). Run `go test -race ./...` — the
+  app's correctness rests on its goroutine/channel discipline.
 - Lint is enforced via super-linter on changed files: run `gofmt -l .` and
   `go vet ./...` before pushing.
 - `go.mod`'s `go` directive is the single source for the Go version: all
@@ -34,7 +36,13 @@ API. Single Go module `github.com/j0hax/mz`, Go 1.27 language level.
   `github.com/j0hax/go-openmensa/v2`): `client.Canteens.Iterate` streams the
   canteen list lazily, `client.Meals.Upcoming` yields one menu per day. Every
   call takes a `context.Context`; each load is bounded by a 30 s timeout. All
-  UI updates from goroutines must go through `app.QueueUpdate`/`QueueEvent`.
+  UI updates from goroutines must go through `app.QueueUpdate`/`QueueEvent`,
+  and all shared state (`availMenus`, `canteens`, `cfg`) is only touched on
+  the application's goroutine.
+- Canteen selection uses a latest-wins slot (`mensaSel` + `mensaKick`), not a
+  queue: `mensaSelected` stores the selection and wakes `mealLoader`, which
+  cancels the fetch in flight (`loadCancel`) when superseded. Never block
+  inside a tview event handler — `QueueUpdate` from a handler deadlocks.
 
 ## Releases
 

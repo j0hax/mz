@@ -21,12 +21,28 @@ func mensaSelected(index int, mainText, secondaryText string, shortcut rune) {
 	menuList.Clear()
 	infoTable.Clear()
 
+	// Store the selection. If the loader is busy with an older
+	// canteen, this selection supersedes it: the loader picks up the
+	// latest one once it is free, instead of dropping this one.
+	mensaSelMux.Lock()
+	mensaSel = canteens[index]
+	mensaSelSet = true
+	mensaSelMux.Unlock()
+
+	// Interrupt the load in flight, if any, so the loader does not
+	// wait for a canteen the user has moved on from.
+	loadCancelMux.Lock()
+	cancel := loadCancel
+	loadCancelMux.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+
+	// Wake the loader. If a wake-up is already pending, nothing is
+	// lost: the loader re-reads the selection above when it wakes.
 	select {
-	case mensas <- mainText:
-		statusBar.StartLoading(mainText)
+	case mensaKick <- struct{}{}:
 	default:
-		// The channel is full: there are too many mensas selected for the goroutine to handle.
-		// noop.
 	}
 }
 
