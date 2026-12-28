@@ -1,0 +1,43 @@
+# AGENTS.md
+
+`mz` is a terminal UI (tview/tcell) canteen/menus browser for the OpenMensa
+API. Single Go module `github.com/j0hax/mz`, Go 1.27 language level.
+
+## Commands
+
+- CI runs on push/PR to `main`: `go build -v ./...` then `go test -v ./...`
+- There are currently no test files; `go test` passes trivially.
+- Lint is enforced via super-linter on changed files: run `gofmt -l .` and
+  `go vet ./...` before pushing.
+- `go.mod`'s `go` directive is the single source for the Go version: all
+  workflows (`go.yml`, `release.yml`, `codeql.yml`) set up Go with
+  `go-version-file: 'go.mod'`. Bump the version there, not in workflows.
+
+## Running the app
+
+- `go run . [CANTEEN NAME]` requires an interactive TTY and network access
+  to openmensa.org; it cannot be smoke-tested in a non-interactive shell.
+- Running has side effects: it creates `~/.config/mz/` on startup
+  (`config.LoadConfig()` at package-var init in `main.go`) and writes
+  `~/.config/mz/config.toml` on exit (`defer cfg.Save()`).
+
+## Layout
+
+- `main.go` — flags (`-r` reset, `-v` version), then `app.StartApp(cfg, version)`.
+- `app/` — the whole TUI. Primitives (`mensaList`, `calendar`, `menuList`,
+  `infoTable`) are package-level vars shared across files: `app.go` (wiring),
+  `setup.go` (layout), `keybinds.go`, `listeners.go` (selection callbacks),
+  `helpers.go` (network loads).
+- `app/statusbar/` — custom tview primitive with its own mutex/channel.
+- `config/` — TOML save-state (only the last-viewed canteen).
+- Background goroutines load data via the shared `client` (v2 service API of
+  `github.com/j0hax/go-openmensa/v2`): `client.Canteens.Iterate` streams the
+  canteen list lazily, `client.Meals.Upcoming` yields one menu per day. Every
+  call takes a `context.Context`; each load is bounded by a 30 s timeout. All
+  UI updates from goroutines must go through `app.QueueUpdate`/`QueueEvent`.
+
+## Releases
+
+- Pushing a tag triggers goreleaser with `CGO_ENABLED=0` and no
+  `.goreleaser.yml` (goreleaser defaults). `version`/`commit`/`date` in
+  `main.go` are set via default ldflags — renaming them breaks `mz -v`.
