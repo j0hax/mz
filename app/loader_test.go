@@ -58,15 +58,6 @@ func setupLoaderTest(t *testing.T, handler http.HandlerFunc) *tview.Application 
 	loadCancel = nil
 	loadCancelMux.Unlock()
 
-drainErrs:
-	for {
-		select {
-		case <-errs:
-		default:
-			break drainErrs
-		}
-	}
-
 	go mealLoader(app, mensaKick)
 
 	return app
@@ -179,13 +170,12 @@ func TestMealLoaderSupersedesSelection(t *testing.T) {
 		t.Fatalf("cfg.Last.Name = %q, want %q", name, "Neue Mensa")
 	}
 
-	// The canceled fetch was superseded on purpose: it must not
-	// surface as an error.
-	select {
-	case err := <-errs:
-		t.Fatalf("unexpected error: %v", err)
-	default:
-	}
+	// The canceled fetch was superseded on purpose: the load must
+	// end with the latest canteen's message, not an error.
+	eventually(t, func() bool {
+		label, text := statusBar.State()
+		return label == "Finished Loading" && text == "Neue Mensa"
+	}, "the status bar did not settle on the latest selection")
 }
 
 // TestMealLoaderReportsErrorAndSurvives covers a failing load: the error
@@ -215,18 +205,11 @@ func TestMealLoaderReportsErrorAndSurvives(t *testing.T) {
 
 	selectCanteen(app, 0)
 
-	// The failing load reports its error...
+	// The failing load reports its error in the status bar...
 	eventually(t, func() bool {
-		select {
-		case err := <-errs:
-			if err == nil {
-				t.Fatal("nil error reported")
-			}
-			return true
-		default:
-			return false
-		}
-	}, "the load error was not reported")
+		label, text := statusBar.State()
+		return label == "Error" && strings.Contains(text, "Kaputte Mensa")
+	}, "the load error was not shown")
 
 	// ...and the loader keeps working for later selections.
 	selectCanteen(app, 1)
@@ -238,4 +221,9 @@ func TestMealLoaderReportsErrorAndSurvives(t *testing.T) {
 	if name := onApp(app, func() string { return cfg.Last.Name }); name != "Gute Mensa" {
 		t.Fatalf("cfg.Last.Name = %q, want %q", name, "Gute Mensa")
 	}
+
+	eventually(t, func() bool {
+		label, text := statusBar.State()
+		return label == "Finished Loading" && text == "Gute Mensa"
+	}, "the status bar did not settle after the successful load")
 }

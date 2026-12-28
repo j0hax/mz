@@ -12,9 +12,6 @@ import (
 	"golang.org/x/text/language"
 )
 
-// errs serves as a delegation for errors
-var errs = make(chan error, 1)
-
 // mensaKick wakes the meal loader for a new canteen selection. It is
 // buffered, so signaling never blocks; at most one wake-up is pending.
 var mensaKick = make(chan struct{}, 1)
@@ -82,9 +79,6 @@ func StartApp(config *config.Configuration, version string) {
 	pages := tview.NewPages()
 
 	setupLayout(app, pages)
-
-	// Display error modal if needed
-	go errWatcher(app, pages, errs)
 
 	go mealLoader(app, mensaKick)
 

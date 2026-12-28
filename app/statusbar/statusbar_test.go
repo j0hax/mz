@@ -84,3 +84,62 @@ func TestLabelFinalizes(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// TestShowErrorDuringLoad covers an error arriving while a load is
+// running: the animation must stop and the error must stay on screen,
+// outliving several animation ticks.
+func TestShowErrorDuringLoad(t *testing.T) {
+	sb := newTestStatusBar(t)
+
+	sb.StartLoading("canteen")
+	time.Sleep(150 * time.Millisecond) // let the animation tick
+	sb.ShowError("boom")
+
+	// Outlive several ticks: a superseded animation must not
+	// overwrite the error with its final "Finished Loading" state.
+	time.Sleep(350 * time.Millisecond)
+
+	label, text := sb.State()
+	if label != "Error" || text != "boom" {
+		t.Fatalf("state = %q/%q, want %q/%q", label, text, "Error", "boom")
+	}
+}
+
+// TestShowErrorAfterDone covers the loader's error path: an error
+// reported after a load finished replaces the final state and stays.
+func TestShowErrorAfterDone(t *testing.T) {
+	sb := newTestStatusBar(t)
+
+	sb.StartLoading("canteen")
+	sb.DoneLoading()
+	time.Sleep(150 * time.Millisecond) // let the final state settle
+	sb.ShowError("boom")
+	time.Sleep(250 * time.Millisecond)
+
+	label, text := sb.State()
+	if label != "Error" || text != "boom" {
+		t.Fatalf("state = %q/%q, want %q/%q", label, text, "Error", "boom")
+	}
+}
+
+// TestStartLoadingAfterError covers a new load after an error: it must
+// take over the status bar.
+func TestStartLoadingAfterError(t *testing.T) {
+	sb := newTestStatusBar(t)
+
+	sb.ShowError("boom")
+	sb.StartLoading("canteen")
+	sb.DoneLoading()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		label, text := sb.State()
+		if label == "Finished Loading" && text == "canteen" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("state did not settle: %q/%q", label, text)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
