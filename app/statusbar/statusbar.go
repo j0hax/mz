@@ -21,6 +21,10 @@ type StatusBar struct {
 	// loading reports whether a load is currently running.
 	loading bool
 
+	// mutex guards loading/loadingDone and the field. Field changes
+	// run on the application's goroutine inside queued updates and
+	// take the mutex there, so readers on other goroutines (tests)
+	// see a consistent state.
 	mutex sync.Mutex
 }
 
@@ -33,19 +37,25 @@ func NewStatusBar(application *tview.Application) *StatusBar {
 	}
 }
 
+// setLabel updates the label on the application's goroutine, so the
+// field is never touched while the screen renders it.
 func (f *StatusBar) setLabel(s string) {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	f.field.SetLabelWidth(len(s) + 1)
-	f.field.SetLabel(s)
+	f.app.QueueUpdateDraw(func() {
+		f.mutex.Lock()
+		defer f.mutex.Unlock()
+		f.field.SetLabelWidth(len(s) + 1)
+		f.field.SetLabel(s)
+	})
 }
 
 func (f *StatusBar) setMessage(items ...string) {
 	message := strings.Join(items, " ")
 
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	f.field.SetText(message)
+	f.app.QueueUpdateDraw(func() {
+		f.mutex.Lock()
+		defer f.mutex.Unlock()
+		f.field.SetText(message)
+	})
 }
 
 // StartLoading displays a loading animation with a specified message.
@@ -102,12 +112,10 @@ func (f *StatusBar) animate(message string, done chan bool) {
 			ticker.Stop()
 			f.setLabel("Finished Loading")
 			f.setMessage(message)
-			f.app.Draw()
 			return
 		case <-ticker.C:
 			lbl := fmt.Sprintf("%s%s", message, strings.Repeat(".", count%4))
 			f.setMessage(lbl)
-			f.app.Draw()
 			count += 1
 		}
 	}
