@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/j0hax/go-openmensa"
+	"github.com/j0hax/go-openmensa/v2"
 	"github.com/j0hax/mz/app/statusbar"
 	"github.com/j0hax/mz/config"
 	"github.com/rivo/tview"
@@ -13,6 +13,10 @@ import (
 var errs = make(chan error, 1)
 
 var mensas = make(chan string)
+
+// client is shared by all OpenMensa requests;
+// it is safe for concurrent use.
+var client *openmensa.Client
 
 // availMenus stores the currently available dates and meals of a canteen
 var availMenus []openmensa.Menu
@@ -37,8 +41,11 @@ var statusBar *statusbar.StatusBar
 
 var cfg *config.Configuration
 
-func StartApp(config *config.Configuration) {
+func StartApp(config *config.Configuration, version string) {
 	cfg = config
+
+	// Identify this app and its version to the API
+	client = openmensa.NewClient(openmensa.WithUserAgent("mz/" + version + " (github.com/j0hax/mz)"))
 
 	app := tview.NewApplication()
 
