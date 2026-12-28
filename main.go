@@ -69,5 +69,5 @@ func main() {
 	// Write the config to disk at the end
 	defer cfg.Save()
 
-	app.StartApp(cfg)
+	app.StartApp(cfg, version)
 }

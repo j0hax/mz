@@ -1,43 +1,65 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/j0hax/go-openmensa"
+	"github.com/j0hax/go-openmensa/v2"
 	"github.com/rivo/tview"
 )
 
 // loadCanteens retrieves canteens and populates the passed list with them.
+// Canteens are streamed page by page, so the list fills up while loading.
 //
 // Currently, name and adress are loaded without further configuration.
 func loadCanteens(app *tview.Application, list *tview.List, selected string) {
 	statusBar.StartLoading("all canteens")
-	mensas, err := openmensa.AllCanteens()
-	if err != nil {
-		errs <- err
-		return
-	}
 
-	for _, m := range mensas {
+	// Bound the whole listing so it cannot hang forever
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// Position of the last viewed canteen within the list
+	var index int
+	var found bool
+
+	// Keep the behavior of the former FindItems lookup:
+	// an ignore-case substring match on the canteen name.
+	sel := strings.ToLower(selected)
+
+	added := 0
+	listed := true
+	for canteen, err := range client.Canteens.Iterate(ctx) {
+		if err != nil {
+			errs <- err
+			listed = false
+			break
+		}
+
+		if !found && sel != "" && strings.Contains(strings.ToLower(canteen.Name), sel) {
+			index = added
+			found = true
+		}
+
 		app.QueueUpdate(func() {
-			list.AddItem(m.Name, m.Address, 0, nil)
+			list.AddItem(canteen.Name, canteen.Address, 0, nil)
 		})
+		added++
 	}
 
-	// Set the newly populated list back to the last viewed
-	index := 0
-	matches := mensaList.FindItems(selected, "", true, true)
-	if len(matches) > 0 {
-		index = matches[0]
+	// Only restore the selection from a complete listing.
+	// A partial one would select an arbitrary canteen and
+	// overwrite the saved state in cfg.
+	if listed {
+		app.QueueUpdate(func() {
+			mensaList.SetCurrentItem(index)
+		})
+		app.QueueEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
 	}
-	app.QueueUpdate(func() {
-		mensaList.SetCurrentItem(index)
-	})
-	app.QueueEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
 	statusBar.DoneLoading()
 }
 
@@ -75,29 +97,44 @@ func colorize(cell *tview.TableCell) {
 // This is the function that loads mensa information asynchonously
 func mealLoader(app *tview.Application, mensaName <-chan string) {
 	for m := range mensaName {
-		c, err := openmensa.SearchCanteens(m)
+		// Bound each selection so the status bar
+		// cannot spin forever on a hung connection.
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+
+		c, err := client.Canteens.Search(ctx, m)
 		if err != nil {
+			// Forward the error but keep loading:
+			// dying here would silently kill all further selections.
 			errs <- err
-			return
+			cancel()
+			continue
 		}
 
 		if len(c) < 1 {
-			return
+			cancel()
+			continue
 		}
 
 		mensa := c[0]
 
-		// Fetch the upcoming Speisepläne
-		menus, err := mensa.AllMenus()
-		if err != nil {
-			errs <- err
-		} else {
-			availMenus = menus
+		// Fetch the upcoming Speisepläne, one day at a time
+		var menus []openmensa.Menu
+		for menu, err := range client.Meals.Upcoming(ctx, mensa.ID) {
+			if err != nil {
+				errs <- err
+				break
+			}
+			menus = append(menus, menu)
 		}
+		cancel()
+
+		// Keep the stored menus in sync with the calendar,
+		// even when loading failed halfway through.
+		availMenus = menus
 
 		today := time.Now().Truncate(24 * time.Hour)
 		for _, menu := range menus {
-			date := time.Time(menu.Day.Date)
+			date := menu.Day.Date.Time
 			var desc string
 			if today.Equal(date) {
 				desc = "Today"
