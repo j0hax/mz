@@ -51,6 +51,10 @@ func loadCanteens(app *tview.Application, list *tview.List, selected string) {
 		added++
 	}
 
+	// The listing is done. Stop its animation before restoring
+	// the selection, which starts its own load.
+	statusBar.DoneLoading()
+
 	// Only restore the selection from a complete listing.
 	// A partial one would select an arbitrary canteen and
 	// overwrite the saved state in cfg.
@@ -60,7 +64,6 @@ func loadCanteens(app *tview.Application, list *tview.List, selected string) {
 		})
 		app.QueueEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
 	}
-	statusBar.DoneLoading()
 }
 
 // priceSort returns the keys in the ascending order
@@ -94,63 +97,77 @@ func colorize(cell *tview.TableCell) {
 	// Todo: find more nice things to colorize
 }
 
+// fetchMensa resolves the canteen by name and fetches its upcoming menus.
+//
+// On error the canteen and the menus fetched so far are returned as well,
+// so the caller can still render them. A missing canteen is not an error:
+// it yields an empty result without an error.
+func fetchMensa(ctx context.Context, name string) (*openmensa.Canteen, []openmensa.Menu, error) {
+	canteens, err := client.Canteens.Search(ctx, name)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if len(canteens) < 1 {
+		return nil, nil, nil
+	}
+
+	mensa := canteens[0]
+
+	// Fetch the upcoming Speisepläne, one day at a time
+	var menus []openmensa.Menu
+	for menu, err := range client.Meals.Upcoming(ctx, mensa.ID) {
+		if err != nil {
+			return &mensa, menus, err
+		}
+		menus = append(menus, menu)
+	}
+
+	return &mensa, menus, nil
+}
+
 // This is the function that loads mensa information asynchonously
 func mealLoader(app *tview.Application, mensaName <-chan string) {
 	for m := range mensaName {
 		// Bound each selection so the status bar
 		// cannot spin forever on a hung connection.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-
-		c, err := client.Canteens.Search(ctx, m)
-		if err != nil {
-			// Forward the error but keep loading:
-			// dying here would silently kill all further selections.
-			errs <- err
-			cancel()
-			continue
-		}
-
-		if len(c) < 1 {
-			cancel()
-			continue
-		}
-
-		mensa := c[0]
-
-		// Fetch the upcoming Speisepläne, one day at a time
-		var menus []openmensa.Menu
-		for menu, err := range client.Meals.Upcoming(ctx, mensa.ID) {
-			if err != nil {
-				errs <- err
-				break
-			}
-			menus = append(menus, menu)
-		}
+		mensa, menus, err := fetchMensa(ctx, m)
 		cancel()
+
+		// Forward errors but keep loading:
+		// dying here would silently kill all further selections.
+		if err != nil {
+			errs <- err
+		}
 
 		// Keep the stored menus in sync with the calendar,
 		// even when loading failed halfway through.
 		availMenus = menus
 
-		today := time.Now().Truncate(24 * time.Hour)
-		for _, menu := range menus {
-			date := menu.Day.Date.Time
-			var desc string
-			if today.Equal(date) {
-				desc = "Today"
-			} else {
-				desc = date.Format("Monday, January 2")
+		if mensa != nil {
+			today := time.Now().Truncate(24 * time.Hour)
+			for _, menu := range menus {
+				date := menu.Day.Date.Time
+				var desc string
+				if today.Equal(date) {
+					desc = "Today"
+				} else {
+					desc = date.Format("Monday, January 2")
+				}
+
+				app.QueueUpdate(func() {
+					calendar.AddItem(desc, "", 0, nil)
+				})
 			}
 
-			app.QueueUpdate(func() {
-				calendar.AddItem(desc, "", 0, nil)
-			})
+			if len(menus) > 0 {
+				cfg.Last.Name = mensa.Name
+			}
 		}
 
-		if len(menus) > 0 {
-			cfg.Last.Name = mensa.Name
-		}
-
+		// Every selection ends with DoneLoading,
+		// whatever the outcome of the load.
 		statusBar.DoneLoading()
 	}
 }
