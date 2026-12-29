@@ -5,12 +5,16 @@ API. Single Go module `github.com/j0hax/mz`, Go 1.27 language level.
 
 ## Commands
 
-- CI runs on push/PR to `main`: `go build -v ./...` then `go test -v ./...`
+- CI runs on push/PR to `main`: golangci-lint (v2, default linters, no
+  `.golangci.yml`), then `go build -v ./...` then `go test -v ./...`
 - Tests: `app/loader_test.go` (meal loading against a mocked API server) and
   `app/statusbar/` (animation lifecycle). Run `go test -race ./...` — the
   app's correctness rests on its goroutine/channel discipline.
-- Lint is enforced via super-linter on changed files: run `gofmt -l .` and
-  `go vet ./...` before pushing.
+- Lint is enforced via super-linter on changed files (Go is linted by
+  golangci-lint in the Go workflow instead — super-linter v7's bundled
+  golangci-lint cannot load a module targeting Go ≥ 1.24): run `gofmt -l .`,
+  `go vet ./...` and `golangci-lint run ./...` before pushing. JSCPD
+  (super-linter) fails on any duplicated code, threshold 0.
 - `go.mod`'s `go` directive is the single source for the Go version: all
   workflows (`go.yml`, `release.yml`, `codeql.yml`) set up Go with
   `go-version-file: 'go.mod'`. Bump the version there, not in workflows.

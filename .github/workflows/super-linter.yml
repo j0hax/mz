@@ -8,9 +8,13 @@ name: Lint Code Base
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
+
+permissions:
+  contents: read
+
 jobs:
   run-lint:
     runs-on: ubuntu-latest
@@ -27,3 +31,8 @@ jobs:
           VALIDATE_ALL_CODEBASE: false
           DEFAULT_BRANCH: "main"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The golangci-lint bundled with super-linter v7 is built with an
+          # older Go than this module targets and cannot load go.mod, so Go
+          # is linted by golangci-lint-action in the Go workflow instead.
+          VALIDATE_GO: false
+          VALIDATE_GO_MODULES: false
