@@ -16,7 +16,7 @@ API. Single Go module `github.com/j0hax/mz`, Go 1.27 language level.
   `go vet ./...` and `golangci-lint run ./...` before pushing. JSCPD
   (super-linter) fails on any duplicated code, threshold 0.
 - `go.mod`'s `go` directive is the single source for the Go version: all
-  workflows (`go.yml`, `release.yml`, `codeql.yml`) set up Go with
+  workflows (`go.yml`, `release.yml`) set up Go with
   `go-version-file: 'go.mod'`. Bump the version there, not in workflows.
 
 ## Running the app
