@@ -15,7 +15,7 @@ import (
 // loadCanteens retrieves canteens and populates the passed list with them.
 // Canteens are streamed page by page, so the list fills up while loading.
 //
-// Currently, name and adress are loaded without further configuration.
+// Currently, name and address are loaded without further configuration.
 func loadCanteens(app *tview.Application, list *tview.List, selected string) {
 	statusBar.StartLoading("all canteens")
 
