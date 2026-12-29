@@ -17,7 +17,7 @@ type last struct {
 	Name string
 }
 
-// Configuration allows for saving program configuraiton and settings
+// Configuration allows for saving program configuration and settings
 type Configuration struct {
 	Last last
 }
@@ -34,7 +34,7 @@ func (s *Configuration) Save() error {
 		return err
 	}
 
-	err = os.WriteFile(file, dat, 0644)
+	err = os.WriteFile(file, dat, 0600)
 	if err != nil {
 		return err
 	}

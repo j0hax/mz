@@ -168,7 +168,7 @@ func (f *StatusBar) animate(message string, done chan bool, epoch uint64) {
 			}
 			lbl := fmt.Sprintf("%s%s", message, strings.Repeat(".", count%4))
 			f.setMessage(epoch, lbl)
-			count += 1
+			count++
 		}
 	}
 }

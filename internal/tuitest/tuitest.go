@@ -23,6 +23,8 @@ func NewApp(t *testing.T) *tview.Application {
 	app := tview.NewApplication()
 	app.SetScreen(screen)
 
+	// app.Run exits when the test's cleanup calls Stop below; any
+	// result it returns at that point is moot, so discard it.
 	go func() {
 		_ = app.Run()
 	}()

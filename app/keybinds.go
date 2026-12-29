@@ -5,7 +5,7 @@ import (
 	"github.com/rivo/tview"
 )
 
-func setupKeybinds(app *tview.Application, mensaArea *tview.Flex, menuArea *tview.Flex) {
+func setupKeybinds(app *tview.Application, _ *tview.Flex, menuArea *tview.Flex) {
 	// Switch between left and right
 	mensaList.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Rune() == '\t' {

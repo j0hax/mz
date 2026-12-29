@@ -15,7 +15,7 @@ const bullet = '\u2022'
 var dateIndex int
 
 // If the selected mensa has changed, load its opening dates
-func mensaSelected(index int, mainText, secondaryText string, shortcut rune) {
+func mensaSelected(index int, _, secondaryText string, shortcut rune) {
 	// Fetch canteen
 	calendar.Clear()
 	menuList.Clear()
@@ -47,7 +47,7 @@ func mensaSelected(index int, mainText, secondaryText string, shortcut rune) {
 }
 
 // If the selected date has changed, load the meals for that date
-func dateSelected(index int, mainText, secondaryText string, shortcut rune) {
+func dateSelected(index int, _, secondaryText string, shortcut rune) {
 	// Update state ASAP
 	dateIndex = index
 
@@ -65,7 +65,7 @@ func dateSelected(index int, mainText, secondaryText string, shortcut rune) {
 }
 
 // If the selected menu has changed, load details for that menu
-func mealSelected(index int, mainText, secondaryText string, shortcut rune) {
+func mealSelected(index int, _, secondaryText string, shortcut rune) {
 	infoTable.Clear()
 
 	// Set details for the selected meal
@@ -79,7 +79,7 @@ func mealSelected(index int, mainText, secondaryText string, shortcut rune) {
 		infoTable.SetCell(row, 0, tview.NewTableCell(group).SetExpansion(1))
 		price := fmt.Sprintf("%.2f€", meal.Prices[k])
 		infoTable.SetCell(row, 1, tview.NewTableCell(price).SetAlign(tview.AlignRight))
-		row = row + 1
+		row++
 	}
 
 	// Add notes
@@ -88,7 +88,7 @@ func mealSelected(index int, mainText, secondaryText string, shortcut rune) {
 		cell := tview.NewTableCell(note).SetExpansion(1)
 		colorize(cell)
 		infoTable.SetCell(row, 0, cell)
-		row = row + 1
+		row++
 	}
 
 	infoTable.ScrollToBeginning()

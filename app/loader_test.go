@@ -85,22 +85,30 @@ func eventually(t *testing.T, cond func() bool, msg string) {
 // writeJSON answers with a JSON body; the client verifies the content type.
 func writeJSON(w http.ResponseWriter, body []byte) {
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(body)
+	if _, err := w.Write(body); err != nil {
+		panic(err)
+	}
 }
 
 // dayJSON and mealJSON describe one open day and one meal served on it.
 func dayJSON(date string) []byte {
-	b, _ := json.Marshal([]map[string]any{{"date": date, "closed": false}})
+	b, err := json.Marshal([]map[string]any{{"date": date, "closed": false}})
+	if err != nil {
+		panic(err)
+	}
 	return b
 }
 
 func mealJSON() []byte {
-	b, _ := json.Marshal([]map[string]any{{
+	b, err := json.Marshal([]map[string]any{{
 		"id":       1,
 		"name":     "Schnitzel",
 		"category": "Hauptgericht",
 		"prices":   map[string]float64{"students": 3.5},
 	}})
+	if err != nil {
+		panic(err)
+	}
 	return b
 }
 
@@ -134,7 +142,7 @@ func TestMealLoaderSupersedesSelection(t *testing.T) {
 	// the handler then hangs until the request is canceled.
 	entered := make(chan struct{}, 1)
 
-	app := setupLoaderTest(t, mockAPI(func(w http.ResponseWriter, r *http.Request) {
+	app := setupLoaderTest(t, mockAPI(func(_ http.ResponseWriter, r *http.Request) {
 		entered <- struct{}{}
 		<-r.Context().Done()
 	}, today))
