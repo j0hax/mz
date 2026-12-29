@@ -2,15 +2,14 @@
 package config
 
 import (
+	"encoding/json/v2"
 	"log"
 	"os"
 	"path/filepath"
-
-	"github.com/pelletier/go-toml/v2"
 )
 
 // The base name of mz's configuration file
-const configFileName = "config.toml"
+const configFileName = "config.json"
 
 // Saved program state
 type last struct {
@@ -29,7 +28,7 @@ func (s *Configuration) Save() error {
 		return err
 	}
 
-	dat, err := toml.Marshal(s)
+	dat, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
@@ -80,7 +79,7 @@ func LoadConfig() *Configuration {
 		return &s
 	}
 
-	err = toml.Unmarshal(dat, &s)
+	err = json.Unmarshal(dat, &s)
 	if err != nil {
 		log.Println(err)
 		return &s
