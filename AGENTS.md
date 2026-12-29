@@ -19,6 +19,17 @@ API. Single Go module `github.com/j0hax/mz`, Go 1.27 language level.
   workflows (`go.yml`, `release.yml`) set up Go with
   `go-version-file: 'go.mod'`. Bump the version there, not in workflows.
 
+## Commits
+
+- Commit messages follow the [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)
+  specification: `<type>(<scope>)?: <description>` — imperative mood, lowercase
+  after the colon, no trailing period. The whole history was rewritten to
+  this style; keep new commits conforming.
+- Types used in this repo: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`,
+  `ci`, `build`, `chore`. Dependency bumps use `chore(deps):` for Go modules
+  and `build(deps):` for GitHub Actions; `ci:` is for workflow changes.
+- Merge commits ("Merge pull request #N …") are exempt from the format.
+
 ## Running the app
 
 - `go run . [CANTEEN NAME]` requires an interactive TTY and network access
