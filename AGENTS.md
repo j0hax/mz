@@ -25,7 +25,7 @@ API. Single Go module `github.com/j0hax/mz`, Go 1.27 language level.
   to openmensa.org; it cannot be smoke-tested in a non-interactive shell.
 - Running has side effects: it creates `~/.config/mz/` on startup
   (`config.LoadConfig()` at package-var init in `main.go`) and writes
-  `~/.config/mz/config.toml` on exit (`defer cfg.Save()`).
+  `~/.config/mz/config.json` on exit (`defer cfg.Save()`).
 
 ## Layout
 
@@ -37,7 +37,7 @@ API. Single Go module `github.com/j0hax/mz`, Go 1.27 language level.
 - `app/statusbar/` — custom tview primitive with its own mutex/channel. Load
   errors are shown via `ShowError` (no modal); an epoch counter discards
   updates from superseded animations so they cannot overwrite newer state.
-- `config/` — TOML save-state (only the last-viewed canteen).
+- `config/` — JSON save-state (only the last-viewed canteen).
 - Background goroutines load data via the shared `client` (v2 service API of
   `github.com/j0hax/go-openmensa/v2`): `client.Canteens.Iterate` streams the
   canteen list lazily, `client.Meals.Upcoming` yields one menu per day. Every
