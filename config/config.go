@@ -17,7 +17,7 @@ type last struct {
 	Name string
 }
 
-// Configuration allows for saving program configuraiton and settings
+// Configuration allows for saving program configuration and settings
 type Configuration struct {
 	Last last
 }
