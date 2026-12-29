@@ -45,7 +45,7 @@ func (s *Configuration) Save() error {
 // The file and its parent directories may not exist.
 func GetSettingsFile() (string, error) {
 	configDir, err := os.UserConfigDir()
-	if err != nil && !os.IsExist(err) {
+	if err != nil {
 		return "", err
 	}
 
