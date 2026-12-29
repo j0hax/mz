@@ -40,6 +40,11 @@ func (s *StatusBar) MouseHandler() func(action tview.MouseAction, event *tcell.E
 	return s.field.MouseHandler()
 }
 
+// PasteHandler implements tview.Primitive.
+func (s *StatusBar) PasteHandler() func(text string, setFocus func(p tview.Primitive)) {
+	return s.field.PasteHandler()
+}
+
 // SetRect implements tview.Primitive.
 func (s *StatusBar) SetRect(x int, y int, width int, height int) {
 	s.field.SetRect(x, y, width, height)
